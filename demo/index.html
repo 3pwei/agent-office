@@ -1,0 +1,993 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="description" content="Agent Office 公開 Demo：2D 像素辦公室呈現 Meta麻糬統籌派工 GPT／Claude／Gemini 的任務狀態、核准佇列與派工流程。唯讀示範資料。" />
+<link rel="icon" href="data:," />
+<title>Agent Office — Demo</title>
+<style>
+  :root{
+    --bg:#eef1f7; --panel:#ffffff; --panel2:#f6f8fc; --ink:#1c2333; --muted:#5b6579;
+    --line:#dde3ee; --accent:#0e9f8a; --accent-ink:#067a68;
+    --pink:#e86a92; --teal:#0e9f8a; --terra:#d96f3f; --indigo:#5b6ee1;
+    --yellow:#ffd84d; --yellow-ink:#6b5200;
+    --busy:#0e9f8a; --wait:#8a94a8; --decide:#e0a800; --done:#7c8db5;
+    --shadow:0 10px 30px rgba(28,35,51,.10); --radius:16px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#11141d; --panel:#1a1f2d; --panel2:#212839; --ink:#eef1f8; --muted:#a3adc2;
+      --line:#2c3449; --accent:#2dd4bf; --accent-ink:#5eead4;
+      --shadow:0 10px 30px rgba(0,0,0,.45);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion: reduce){ html{scroll-behavior:auto} }
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:"PingFang TC","PingFang SC","Microsoft JhengHei","Noto Sans TC",system-ui,-apple-system,"Segoe UI",sans-serif;
+    line-height:1.55; -webkit-font-smoothing:antialiased;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 16px 40px}
+  button{font:inherit;cursor:pointer;min-height:40px}
+  a{color:var(--accent-ink)}
+  :focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:6px}
+
+  /* ---------- hero ---------- */
+  .hero{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;align-items:stretch;margin-bottom:16px}
+  .hero-main{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:22px 24px}
+  .badge-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+  .demo-badge{background:var(--yellow);color:var(--yellow-ink);font-weight:800;font-size:13px;letter-spacing:.12em;padding:3px 12px;border-radius:999px;border:2px solid #1c2333}
+  .readonly-badge{background:var(--panel2);color:var(--muted);font-size:13px;font-weight:600;padding:4px 12px;border-radius:999px;border:1px solid var(--line)}
+  h1{font-size:clamp(26px,4.5vw,38px);line-height:1.2;margin:0 0 8px;letter-spacing:.01em}
+  h1 .thin{color:var(--muted);font-weight:600;font-size:.62em;display:block;margin-top:2px}
+  .conclusion{font-size:clamp(16px,2.4vw,19px);margin:0 0 16px}
+  .conclusion strong{color:var(--accent-ink)}
+  .hero-actions{display:flex;flex-wrap:wrap;gap:10px}
+  .btn{display:inline-flex;align-items:center;gap:8px;border-radius:10px;padding:9px 16px;font-weight:700;font-size:15px;text-decoration:none;border:2px solid #1c2333;min-height:42px}
+  .btn-github{background:#1c2333;color:#fff}
+  .btn-github:hover{background:#2c3550}
+  .btn-ghost{background:var(--panel);color:var(--ink);border-color:var(--line)}
+  .btn-ghost:hover{border-color:var(--muted)}
+  .counts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .count-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 10px;text-align:center;display:flex;flex-direction:column;justify-content:center}
+  .count-num{font-size:clamp(40px,7vw,58px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+  .count-label{font-weight:700;margin-top:6px}
+  .count-sub{color:var(--muted);font-size:13px}
+  .count-card.busy .count-num{color:var(--busy)}
+  .count-card.wait .count-num{color:var(--wait)}
+  .count-card.decide .count-num{color:var(--decide)}
+  .count-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:1px}
+
+  /* ---------- office ---------- */
+  .office-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;margin-bottom:16px}
+  .office-toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+  .office-title{font-weight:800;font-size:17px;display:flex;align-items:center;gap:10px}
+  .live-dot{width:10px;height:10px;border-radius:50%;background:var(--busy);box-shadow:0 0 0 4px rgba(14,159,138,.18)}
+  .toolbar-btns{display:flex;gap:8px;flex-wrap:wrap}
+  .tool-btn{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:7px 14px;font-weight:700;font-size:14px}
+  .tool-btn:hover{border-color:var(--muted)}
+  .canvas-holder{background:#2b3350;line-height:0}
+  canvas#office{width:100%;height:auto;display:block;image-rendering:pixelated}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 20px;padding:12px 16px;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+  .legend-item{display:inline-flex;align-items:center;gap:8px}
+  .mini-bubble{display:inline-flex;align-items:center;justify-content:center;min-width:30px;height:24px;padding:0 6px;border-radius:8px;border:2px solid #1c2333;font-weight:800;color:#1c2333;background:#fff;font-size:14px;position:relative}
+  .mini-bubble.yellow{background:var(--yellow)}
+  .mini-bubble svg{display:block}
+
+  /* ---------- seats ---------- */
+  .seats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+  .seat{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;text-align:left;color:var(--ink);width:100%}
+  .seat:hover{border-color:var(--muted)}
+  .seat-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+  .avatar{width:40px;height:40px;border-radius:12px;border:2px solid #1c2333;flex:none;display:flex;align-items:center;justify-content:center;font-weight:800;color:#1c2333;font-size:17px}
+  .avatar.mochi{background:#ffd9e2}.avatar.gpt{background:#b9ecdf}.avatar.claude{background:#ffd9c2}.avatar.gemini{background:#ccd4ff}
+  .seat-name{font-weight:800;font-size:17px;line-height:1.25}
+  .seat-role{color:var(--muted);font-size:13px}
+  .status-pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;padding:2px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel2)}
+  .status-pill .dot{width:8px;height:8px;border-radius:50%}
+  .dot.busy{background:var(--busy)}.dot.wait{background:var(--wait)}.dot.decide{background:var(--decide)}.dot.done{background:var(--done)}
+  .seat-task{margin:8px 0 0;font-size:14px;color:var(--muted)}
+  .seat-hint{margin-top:10px;font-size:13px;color:var(--accent-ink);font-weight:700}
+
+  /* ---------- tasks ---------- */
+  .section-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 14px;margin:26px 0 12px}
+  .section-head h2{font-size:clamp(20px,3vw,26px);margin:0}
+  .section-head p{margin:0;color:var(--muted);font-size:14px}
+  .filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  .chip{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:7px 16px;font-weight:700;font-size:14px}
+  .chip[aria-pressed="true"]{background:#1c2333;color:#fff;border-color:#1c2333}
+  @media (prefers-color-scheme: dark){ .chip[aria-pressed="true"]{background:#eef1f8;color:#1c2333;border-color:#eef1f8} }
+  .tasks-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:14px;align-items:start}
+  .task-list{display:grid;gap:10px}
+  .task-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:14px 16px;text-align:left;color:var(--ink);width:100%}
+  .task-card:hover{border-color:var(--muted)}
+  .task-card.selected{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset,var(--shadow)}
+  .task-top{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:5px}
+  .dept-tag{font-weight:800;font-size:13px;padding:2px 10px;border-radius:999px;border:2px solid #1c2333;color:#1c2333}
+  .dept-tag.mochi{background:#ffd9e2}.dept-tag.gpt{background:#b9ecdf}.dept-tag.claude{background:#ffd9c2}.dept-tag.gemini{background:#ccd4ff}
+  .meta-tag{font-size:12.5px;font-weight:700;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 9px;background:var(--panel2)}
+  .meta-tag.warn{color:var(--yellow-ink);background:#fff3c4;border-color:#e8cf7a}
+  @media (prefers-color-scheme: dark){ .meta-tag.warn{color:#ffd84d;background:#3a3110;border-color:#6b5a1a} }
+  .task-title{font-weight:800;font-size:16.5px;margin:2px 0}
+  .task-next{color:var(--muted);font-size:14px;margin:0}
+  .progress{height:8px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);margin-top:10px;overflow:hidden}
+  .progress i{display:block;height:100%;background:var(--accent);border-radius:99px}
+  .detail{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;position:sticky;top:14px}
+  .detail h3{margin:4px 0 8px;font-size:19px;line-height:1.35}
+  .detail dl{margin:12px 0;display:grid;grid-template-columns:auto 1fr;gap:7px 14px;font-size:14.5px}
+  .detail dt{color:var(--muted);font-weight:700;white-space:nowrap}
+  .detail dd{margin:0}
+  .activity{margin:0;padding:0;list-style:none;font-size:14px}
+  .activity li{padding:7px 0 7px 20px;position:relative;border-top:1px dashed var(--line)}
+  .activity li::before{content:"";position:absolute;left:2px;top:14px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+  .locked-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+  .locked-btn{flex:1;background:var(--panel2);color:var(--muted);border:1px dashed var(--line);border-radius:10px;padding:9px 10px;font-weight:700;font-size:14px;cursor:not-allowed}
+  .lock-note{font-size:13px;color:var(--muted);margin:8px 0 0}
+
+  /* ---------- approval ---------- */
+  .approval{background:linear-gradient(180deg,#fff8dd,#fff3c4);border:2px solid #e8cf7a;border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;margin-top:14px;color:#4a3d00}
+  @media (prefers-color-scheme: dark){ .approval{background:#2e2810;border-color:#6b5a1a;color:#ffe9a3} }
+  .approval h3{margin:0 0 6px;font-size:18px}
+  .approval p{margin:0 0 10px;font-size:15px}
+  .approval .suggest{background:rgba(255,255,255,.65);border:1px solid #e8cf7a;border-radius:12px;padding:12px 14px;font-size:14.5px}
+  @media (prefers-color-scheme: dark){ .approval .suggest{background:rgba(0,0,0,.25);border-color:#6b5a1a} }
+  .approval .locked-btn{background:rgba(255,255,255,.5);border-color:#cbb35e;color:#7a6414}
+  @media (prefers-color-scheme: dark){ .approval .locked-btn{background:rgba(0,0,0,.2);border-color:#6b5a1a;color:#cbb35e} }
+
+  /* ---------- architecture ---------- */
+  .arch-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .arch-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px}
+  .arch-card h3{margin:0 0 8px;font-size:17px}
+  .arch-card p{margin:0;color:var(--muted);font-size:14.5px}
+  .arch-num{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;border:2px solid #1c2333;font-weight:800;color:#1c2333;margin-bottom:10px}
+  .arch-num.n1{background:#b9ecdf}.arch-num.n2{background:#ffd9e2}.arch-num.n3{background:#ffd84d}
+  .flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px}
+  .flow-step{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-weight:700;font-size:14.5px;text-align:center}
+  .flow-step small{display:block;color:var(--muted);font-weight:600;font-size:12.5px}
+  .flow-arrow{color:var(--muted);font-weight:800}
+  .provider-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  footer{margin-top:30px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:14px;display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;align-items:center}
+
+  @media (max-width:860px){
+    .hero{grid-template-columns:1fr}
+    .seats{grid-template-columns:repeat(2,1fr)}
+    .tasks-grid{grid-template-columns:1fr}
+    .detail{position:static}
+    .arch-grid{grid-template-columns:1fr}
+  }
+  @media (max-width:520px){
+    .wrap{padding:14px 10px 32px}
+    .hero-main{padding:18px}
+    .counts{gap:8px}
+    .count-card{padding:12px 4px}
+    .seats{gap:8px}
+    .seat{padding:13px}
+    .flow{flex-direction:column;align-items:stretch}
+    .flow-arrow{text-align:center;transform:rotate(90deg)}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ===== hero ===== -->
+  <header class="hero">
+    <div class="hero-main">
+      <div class="badge-row">
+        <span class="demo-badge">DEMO</span>
+        <span class="readonly-badge">唯讀示範 · 示範資料</span>
+      </div>
+      <h1>多 Agent 辦公室<span class="thin">Meta麻糬統籌派工 GPT／Claude／Gemini</span></h1>
+      <p class="conclusion"><strong>兩件任務進行中</strong>，一件等資料，一件派工建議等你確認——角色忙不忙，看任務紀錄，不靠猜。</p>
+      <div class="hero-actions">
+        <a class="btn btn-github" href="https://github.com/3pwei/agent-office" target="_blank" rel="noopener noreferrer">GitHub · 3pwei/agent-office</a>
+        <button class="btn btn-ghost" type="button" id="resetTop">重播示範</button>
+      </div>
+    </div>
+    <div class="counts" aria-label="目前狀態總覽">
+      <div class="count-card busy">
+        <div class="count-num" data-count="2">2</div>
+        <div class="count-label"><span class="count-dot" style="background:var(--busy)"></span>忙</div>
+        <div class="count-sub">已派工進行中</div>
+      </div>
+      <div class="count-card wait">
+        <div class="count-num" data-count="1">1</div>
+        <div class="count-label"><span class="count-dot" style="background:var(--wait)"></span>等</div>
+        <div class="count-sub">等待資料／前置</div>
+      </div>
+      <div class="count-card decide">
+        <div class="count-num" data-count="1">1</div>
+        <div class="count-label"><span class="count-dot" style="background:var(--decide)"></span>等你決定</div>
+        <div class="count-sub">核准佇列</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ===== office ===== -->
+  <section class="office-card" aria-label="2D 像素辦公室">
+    <div class="office-toolbar">
+      <div class="office-title"><span class="live-dot" aria-hidden="true"></span>辦公室即時示範</div>
+      <div class="toolbar-btns">
+        <button class="tool-btn" type="button" id="pauseBtn" aria-pressed="false">暫停動畫</button>
+        <button class="tool-btn" type="button" id="resetBtn">重置示範狀態</button>
+      </div>
+    </div>
+    <div class="canvas-holder">
+      <canvas id="office" width="960" height="560" role="img"
+        aria-label="2D 像素辦公室：上方工作區有四張辦公桌，GPT 與 Claude 坐在座位上工作；走道下方是茶水間、會議室與休息區，Gemini 在茶水間等待，Meta麻糬在會議室等待確認派工建議。角色會自行走動，頭上泡泡顯示狀態。"></canvas>
+    </div>
+    <div class="legend" aria-label="泡泡圖例">
+      <span class="legend-item"><span class="mini-bubble yellow">!</span>待決定（等你確認）</span>
+      <span class="legend-item"><span class="mini-bubble">…</span>一般等待</span>
+      <span class="legend-item"><span class="mini-bubble"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M3 6h9v6a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6z" fill="#b5763f"/><path d="M12 7h1.5a2.5 2.5 0 0 1 0 5H12" fill="none" stroke="#b5763f" stroke-width="1.8"/><path d="M5.5 2.5c0 1-1 1.2-1 2.2M9 2.5c0 1-1 1.2-1 2.2" stroke="#8a94a8" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg></span>相遇聊天（日常話題／心情示意）</span>
+      <span class="legend-item">每位角色同時最多一個泡泡，貼近頭頂</span>
+    </div>
+  </section>
+
+  <!-- ===== seats ===== -->
+  <section aria-label="部門座位">
+    <div class="seats" id="seats"></div>
+  </section>
+
+  <!-- ===== tasks ===== -->
+  <div class="section-head">
+    <h2>示範任務卡</h2>
+    <p>點開看進度與活動紀錄（唯讀）。未派工的卡不會顯示忙。</p>
+  </div>
+  <div class="filters" role="group" aria-label="依狀態篩選任務">
+    <button class="chip" type="button" data-filter="all" aria-pressed="true">全部</button>
+    <button class="chip" type="button" data-filter="busy" aria-pressed="false">進行中</button>
+    <button class="chip" type="button" data-filter="wait" aria-pressed="false">等待中</button>
+    <button class="chip" type="button" data-filter="decide" aria-pressed="false">待決定</button>
+    <button class="chip" type="button" data-filter="done" aria-pressed="false">已完成</button>
+  </div>
+
+  <div class="tasks-grid">
+    <div>
+      <div class="task-list" id="taskList"></div>
+
+      <section class="approval" aria-label="核准佇列">
+        <h3>核准佇列 · 1 件等你決定</h3>
+        <p>新任務進來時，Meta麻糬先給派工建議，你確認後才真的呼叫 API——不會直接派工。</p>
+        <div class="suggest">
+          <strong>建議：</strong>「整理使用者回饋並分類」派給 <strong>Claude</strong>（長文歸納較穩），拆成「去重分類 → 摘要重點 → 建議優先序」三步，預估中等用量，無需額外權限。
+        </div>
+        <div class="locked-row">
+          <button class="locked-btn" type="button" disabled aria-disabled="true">核准派工（Demo 鎖定）</button>
+          <button class="locked-btn" type="button" disabled aria-disabled="true">退回修改（Demo 鎖定）</button>
+        </div>
+        <p class="lock-note">正式版在這裡核准後，Meta麻糬才會實際派工並把進度寫回任務卡。</p>
+      </section>
+    </div>
+
+    <aside class="detail" id="detail" aria-live="polite" aria-label="任務詳情"></aside>
+  </div>
+
+  <!-- ===== architecture ===== -->
+  <div class="section-head">
+    <h2>架構概念</h2>
+    <p>正式版的三個核心設計。</p>
+  </div>
+  <div class="arch-grid">
+    <article class="arch-card">
+      <span class="arch-num n1">1</span>
+      <h3>Provider Registry</h3>
+      <p>GPT、Claude、Gemini 各自封裝成統一介面的 Provider，登記在 Registry 裡。派工時依任務性質挑模型，新增一家 AI 只要註冊新 Provider，辦公室與任務系統不用改。</p>
+      <div class="provider-chips">
+        <span class="dept-tag gpt">GPT</span>
+        <span class="dept-tag claude">Claude</span>
+        <span class="dept-tag gemini">Gemini</span>
+        <span class="meta-tag">→ 統一派工介面</span>
+      </div>
+    </article>
+    <article class="arch-card">
+      <span class="arch-num n2">2</span>
+      <h3>狀態來自任務紀錄</h3>
+      <p>角色忙、等、閒完全由任務卡推算：指派部門決定誰做事，來源（手動／排程／API 派工／GitHub）決定狀態依據。未派工的卡只顯示等待，不會假裝忙。</p>
+    </article>
+    <article class="arch-card">
+      <span class="arch-num n3">3</span>
+      <h3>派工先建議、等確認</h3>
+      <p>新卡由 Meta麻糬巡檢後提出建議——派給誰、用什麼等級、步驟與成本量級——進核准佇列等你回覆。你確認前，不呼叫任何 API。</p>
+    </article>
+  </div>
+  <div class="flow" aria-label="派工流程">
+    <div class="flow-step">建立任務卡<small>指派部門＋來源</small></div>
+    <span class="flow-arrow" aria-hidden="true">→</span>
+    <div class="flow-step">Meta麻糬給建議<small>模型／步驟／成本</small></div>
+    <span class="flow-arrow" aria-hidden="true">→</span>
+    <div class="flow-step">你確認<small>核准佇列</small></div>
+    <span class="flow-arrow" aria-hidden="true">→</span>
+    <div class="flow-step">API 派工<small>角色變忙</small></div>
+    <span class="flow-arrow" aria-hidden="true">→</span>
+    <div class="flow-step">結果寫回卡片<small>進度看得見</small></div>
+  </div>
+
+  <footer>
+    <span>Agent Office Demo — 全部為示範資料，操作已鎖定。</span>
+    <a href="https://github.com/3pwei/agent-office" target="_blank" rel="noopener noreferrer">github.com/3pwei/agent-office</a>
+  </footer>
+</div>
+
+<script>
+"use strict";
+/* ================= data (demo only) ================= */
+var DEPARTMENTS = [
+  { id:"mochi",  name:"Meta麻糬", role:"總管 · 統籌派工", status:"decide", statusLabel:"待決定", task:"派工建議等你確認，人在會議室。" },
+  { id:"gpt",    name:"GPT",     role:"部門 · 寫作與程式", status:"busy",   statusLabel:"忙碌中", task:"撰寫產品更新說明，已派工進行中。" },
+  { id:"claude", name:"Claude",  role:"部門 · 審閱與長文", status:"busy",   statusLabel:"忙碌中", task:"審閱程式碼並整理風險，已派工進行中。" },
+  { id:"gemini", name:"Gemini",  role:"部門 · 研究與資料", status:"wait",   statusLabel:"等待中", task:"競品對照研究，等資料來源確認。" }
+];
+
+var TASKS = [
+  { id:"t1", dept:"gpt", deptName:"GPT", title:"撰寫產品更新說明", status:"busy", statusLabel:"進行中",
+    dispatch:"已派工", source:"API 派工", progress:70,
+    next:"下一步：把功能清單改寫成使用者看得懂的版本",
+    detail:"把本週的功能變更整理成對外更新說明，先列重點、再寫成短文，最後附上常見問題。",
+    activity:["Meta麻糬提出派工建議，你已確認","已透過 API 派工給 GPT，角色變忙","草稿完成，正在潤飾語氣"] },
+  { id:"t2", dept:"claude", deptName:"Claude", title:"審閱程式碼並整理風險", status:"busy", statusLabel:"進行中",
+    dispatch:"已派工", source:"API 派工", progress:45,
+    next:"下一步：彙整高風險項目與建議修法",
+    detail:"逐段審閱近期變更，標出潛在錯誤、效能疑慮與缺少測試的地方，依嚴重程度排序。",
+    activity:["Meta麻糬提出派工建議，你已確認","已透過 API 派工給 Claude","已掃完主要模組，整理風險清單中"] },
+  { id:"t3", dept:"gemini", deptName:"Gemini", title:"競品功能對照研究", status:"wait", statusLabel:"等待中",
+    dispatch:"未派工", source:"手動紀錄", progress:15,
+    next:"等待原因：等你確認要對照的競品名單",
+    detail:"整理主要競品的功能對照表，標出差異與可借鏡之處。名單確認前不派工，角色顯示等待而非忙碌。",
+    activity:["任務卡建立，指派 Gemini","Meta麻糬建議先確認競品名單","等待中，未派工"] },
+  { id:"t4", dept:"mochi", deptName:"Meta麻糬", title:"新任務派工建議：整理使用者回饋", status:"decide", statusLabel:"待決定",
+    dispatch:"未派工", source:"核准佇列", progress:0,
+    next:"下一步：等你核准建議後才派工",
+    detail:"建議派給 Claude：長文歸納較穩。拆成去重分類、摘要重點、建議優先序三步，預估中等用量，無需額外權限。",
+    activity:["巡檢發現新任務卡","Meta麻糬完成評估並提出建議","進核准佇列，等你回覆確認"] },
+  { id:"t5", dept:"mochi", deptName:"Meta麻糬", title:"每日進度彙整", status:"done", statusLabel:"已完成",
+    dispatch:"不適用", source:"排程紀錄", progress:100,
+    next:"已完成：彙整結果已寫回卡片",
+    detail:"每天固定時間彙整各部門進度、卡住的任務與待決定事項，整理成一則摘要。",
+    activity:["排程觸發彙整","讀取全部任務卡狀態","摘要完成並寫回"] },
+  { id:"t6", dept:"gemini", deptName:"Gemini", title:"資料表整理與去重", status:"done", statusLabel:"已完成",
+    dispatch:"已派工", source:"GitHub", progress:100,
+    next:"已完成：結果已附在對應 Issue",
+    detail:"把散落的資料表合併、去重並統一欄位格式，結果回寫到 GitHub Issue 供追蹤。",
+    activity:["由 GitHub Issue 同步建卡","派工給 Gemini 處理","完成，結果寫回 Issue"] }
+];
+
+/* ================= seats + tasks DOM ================= */
+var seatsEl = document.getElementById("seats");
+DEPARTMENTS.forEach(function(d){
+  var b = document.createElement("button");
+  b.type = "button"; b.className = "seat"; b.setAttribute("data-dept", d.id);
+  b.setAttribute("aria-label", "在辦公室中標示 " + d.name);
+  b.innerHTML =
+    '<span class="seat-head"><span class="avatar ' + d.id + '">' + d.name.charAt(0) + '</span>' +
+    '<span><span class="seat-name">' + d.name + '</span><br><span class="seat-role">' + d.role + '</span></span></span>' +
+    '<span class="status-pill"><span class="dot ' + d.status + '"></span>' + d.statusLabel + '</span>' +
+    '<span class="seat-task" style="display:block">' + d.task + '</span>' +
+    '<span class="seat-hint" style="display:block">在辦公室中標示 ↑</span>';
+  b.addEventListener("click", function(){ highlightChar(d.id); });
+  seatsEl.appendChild(b);
+});
+
+var taskListEl = document.getElementById("taskList");
+var detailEl = document.getElementById("detail");
+var selectedTaskId = "t4";
+
+function renderTasks(filter){
+  taskListEl.innerHTML = "";
+  TASKS.forEach(function(t){
+    if (filter !== "all" && t.status !== filter) return;
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "task-card" + (t.id === selectedTaskId ? " selected" : "");
+    b.setAttribute("aria-pressed", t.id === selectedTaskId ? "true" : "false");
+    var warn = (t.dispatch === "未派工") ? '<span class="meta-tag warn">未派工 · 不顯示忙</span>' : "";
+    b.innerHTML =
+      '<span class="task-top"><span class="dept-tag ' + t.dept + '">' + t.deptName + '</span>' +
+      '<span class="status-pill"><span class="dot ' + t.status + '"></span>' + t.statusLabel + '</span>' +
+      '<span class="meta-tag">' + t.dispatch + '</span><span class="meta-tag">' + t.source + '</span>' + warn + '</span>' +
+      '<span class="task-title" style="display:block">' + t.title + '</span>' +
+      '<span class="task-next" style="display:block">' + t.next + '</span>' +
+      '<span class="progress" style="display:block"><i style="width:' + t.progress + '%"></i></span>';
+    b.addEventListener("click", function(){ selectTask(t.id, true); });
+    taskListEl.appendChild(b);
+  });
+  if (!taskListEl.children.length){
+    taskListEl.innerHTML = '<p style="color:var(--muted);margin:6px 2px">這個狀態目前沒有示範任務。</p>';
+  }
+}
+
+function renderDetail(){
+  var t = null;
+  TASKS.forEach(function(x){ if (x.id === selectedTaskId) t = x; });
+  if (!t) return;
+  var acts = t.activity.map(function(a){ return "<li>" + a + "</li>"; }).join("");
+  detailEl.innerHTML =
+    '<span class="task-top"><span class="dept-tag ' + t.dept + '">' + t.deptName + '</span>' +
+    '<span class="status-pill"><span class="dot ' + t.status + '"></span>' + t.statusLabel + '</span></span>' +
+    "<h3>" + t.title + "</h3>" +
+    "<p style='margin:0;color:var(--muted);font-size:14.5px'>" + t.detail + "</p>" +
+    "<dl>" +
+    "<dt>派工狀態</dt><dd>" + t.dispatch + "</dd>" +
+    "<dt>來源</dt><dd>" + t.source + "</dd>" +
+    "<dt>下一步</dt><dd>" + t.next.replace(/^下一步：|^等待原因：|^已完成：/, "") + "</dd>" +
+    "<dt>進度</dt><dd>" + t.progress + "%</dd>" +
+    "</dl>" +
+    "<strong style='font-size:14.5px'>活動紀錄</strong>" +
+    '<ul class="activity">' + acts + "</ul>" +
+    '<div class="locked-row">' +
+    '<button class="locked-btn" type="button" disabled aria-disabled="true">編輯卡片（Demo 鎖定）</button>' +
+    '<button class="locked-btn" type="button" disabled aria-disabled="true">派工（Demo 鎖定）</button>' +
+    "</div>" +
+    '<p class="lock-note">Demo 為唯讀示範；正式版建卡後由 Meta麻糬建議、你確認才派工。</p>';
+}
+
+function selectTask(id, scroll){
+  selectedTaskId = id;
+  var active = document.querySelector('.chip[aria-pressed="true"]');
+  renderTasks(active ? active.getAttribute("data-filter") : "all");
+  renderDetail();
+  if (scroll && window.innerWidth <= 860){
+    detailEl.scrollIntoView({ behavior:"smooth", block:"nearest" });
+  }
+}
+
+document.querySelectorAll(".chip").forEach(function(chip){
+  chip.addEventListener("click", function(){
+    document.querySelectorAll(".chip").forEach(function(c){ c.setAttribute("aria-pressed","false"); });
+    chip.setAttribute("aria-pressed","true");
+    renderTasks(chip.getAttribute("data-filter"));
+  });
+});
+
+renderTasks("all");
+renderDetail();
+
+/* count-up */
+(function(){
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.querySelectorAll(".count-num").forEach(function(el){
+    var target = parseInt(el.getAttribute("data-count"), 10);
+    if (reduced || target === 0){ el.textContent = target; return; }
+    var start = null;
+    function step(ts){
+      if (!start) start = ts;
+      var p = Math.min(1, (ts - start) / 700);
+      el.textContent = Math.round(target * p);
+      if (p < 1) requestAnimationFrame(step);
+    }
+    el.textContent = "0";
+    requestAnimationFrame(step);
+  });
+})();
+
+/* ================= pixel office ================= */
+var canvas = document.getElementById("office");
+var ctx = canvas.getContext("2d");
+var W = 960, H = 560;
+var reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+var running = !reducedMotion;
+var simTime = 0;
+var highlightId = null, highlightUntil = 0;
+
+function fitCanvas(){
+  var dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+}
+fitCanvas();
+window.addEventListener("resize", fitCanvas);
+
+/* spots */
+var DESK_X = { mochi:150, gpt:370, claude:590, gemini:810 };
+var SPOT = {
+  pantryCoffee:{x:100,y:398}, pantryTableL:{x:108,y:468}, pantryTableR:{x:238,y:468},
+  meetingBoard:{x:480,y:402}, meetingL:{x:356,y:466}, meetingR:{x:604,y:466},
+  restSofaL:{x:752,y:438}, restSofaR:{x:848,y:438}, restRug:{x:800,y:500},
+  visitGpt:{x:448,y:222}, corridorMid:{x:480,y:264}
+};
+function deskSpot(id){ return { x:DESK_X[id], y:222 }; }
+function doorX(x){ return x < 312 ? 170 : (x < 648 ? 480 : 810); }
+function regionOf(p){
+  if (p.y < 238) return "top";
+  if (p.y > 308) return p.x < 312 ? "pantry" : (p.x < 648 ? "meeting" : "rest");
+  return "corridor";
+}
+function buildPath(from, to){
+  var rf = regionOf(from), rt = regionOf(to), pts = [];
+  function push(x,y){
+    var last = pts.length ? pts[pts.length-1] : from;
+    if (Math.hypot(x-last.x, y-last.y) > 5) pts.push({x:x,y:y});
+  }
+  if (rf === rt && rf !== "top" && rf !== "corridor"){ push(to.x,to.y); return pts; }
+  if (rf === "top") push(from.x, 264);
+  else if (rf !== "corridor"){ push(doorX(from.x), 336); push(doorX(from.x), 264); }
+  if (rt === "top"){ push(to.x, 264); push(to.x, to.y); }
+  else if (rt === "corridor"){ push(to.x, to.y); }
+  else {
+    push(doorX(to.x), 264); push(doorX(to.x), 336);
+    if (rt === "rest" && to.y > 410) push(810, 428);
+    push(to.x, to.y);
+  }
+  return pts;
+}
+
+/* characters */
+function makeChar(id, name, x, y, state, timer, cycle){
+  return { id:id, name:name, x:x, y:y, state:state, timer:timer, cycle:cycle, step:0,
+           path:[], arriveState:null, arriveTimer:0, facing:1, walkPhase:Math.random()*6,
+           chatUntil:-1, chatIcon:null, speed: id === "mochi" ? 108 : 96 };
+}
+var chars = [], pairCooldown = {}, globalChatCooldown = 0;
+
+function goTo(c, target, arriveState, duration){
+  c.path = buildPath(c, target);
+  c.arriveState = arriveState; c.arriveTimer = duration;
+  c.state = "walking";
+}
+function setState(c, state, duration){ c.state = state; c.timer = duration; c.path = []; }
+
+function advance(c){
+  var plan = c.cycle[c.step % c.cycle.length];
+  c.step++;
+  if (plan.spot) goTo(c, plan.spot, plan.state, plan.dur);
+  else setState(c, plan.state, plan.dur);
+}
+
+function initChars(){
+  simTime = 0; pairCooldown = {}; globalChatCooldown = 0; highlightId = null;
+  chars = [
+    makeChar("mochi","Meta麻糬", SPOT.meetingBoard.x, SPOT.meetingBoard.y, "deciding", 7, [
+      { spot:SPOT.visitGpt, state:"checking", dur:4.5 },
+      { spot:SPOT.meetingBoard, state:"deciding", dur:7 },
+      { spot:SPOT.pantryCoffee, state:"idle", dur:4.5 },
+      { spot:SPOT.meetingBoard, state:"deciding", dur:8 }
+    ]),
+    makeChar("gpt","GPT", deskSpot("gpt").x, deskSpot("gpt").y, "working", 8, [
+      { spot:SPOT.pantryTableR, state:"idle", dur:5 },
+      { spot:deskSpot("gpt"), state:"working", dur:11 },
+      { spot:SPOT.restSofaL, state:"idle", dur:5 },
+      { spot:deskSpot("gpt"), state:"working", dur:12 }
+    ]),
+    makeChar("claude","Claude", deskSpot("claude").x, deskSpot("claude").y, "working", 13, [
+      { spot:SPOT.restSofaR, state:"idle", dur:5.5 },
+      { spot:deskSpot("claude"), state:"working", dur:12 },
+      { spot:SPOT.pantryTableL, state:"idle", dur:5 },
+      { spot:deskSpot("claude"), state:"working", dur:11 }
+    ]),
+    makeChar("gemini","Gemini", SPOT.pantryCoffee.x, SPOT.pantryCoffee.y, "waiting", 6, [
+      { spot:SPOT.restRug, state:"waiting", dur:6.5 },
+      { spot:SPOT.meetingR, state:"waiting", dur:5.5 },
+      { spot:SPOT.pantryTableL, state:"waiting", dur:6 },
+      { spot:SPOT.pantryCoffee, state:"waiting", dur:6 }
+    ])
+  ];
+  chars[0].facing = 1;
+}
+initChars();
+
+function highlightChar(id){
+  highlightId = id; highlightUntil = simTime + 3.5;
+  canvas.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block:"center" });
+  if (!running) draw();
+}
+
+/* chat icons: original pixel maps */
+var ICONS = {
+  coffee:{ color:"#b5763f", sub:"#8a94a8", map:[
+    "..o..o...",".o..o....","########.","#......#o","#..##..#o","#......#.",".######..","..####..."] },
+  dumbbell:{ color:"#4a5568", sub:"#8a94a8", map:[
+    "##.....##","##.....##","###...###",".#######.","###...###","##.....##","##.....##"] },
+  racket:{ color:"#0e9f8a", sub:"#8a94a8", map:[
+    "...###...","..#...#..",".#.#.#.#.",".#.###.#.","..#...#..","...###...","....#....",".....##..","......##."] },
+  heart:{ color:"#e84a6f", sub:"#ff9db4", map:[
+    ".##...##.","####.####","#########","#########",".#######.","..#####..","...###...","....#...."] },
+  smile:{ color:"#e8a13a", sub:"#1c2333", map:[
+    "..#####..",".#.....#.","#..o.o..#","#.......#","#.o...o.#","#..ooo..#",".#.....#.","..#####.."] },
+  scared:{ color:"#5b6ee1", sub:"#1c2333", map:[
+    "..#####..",".#.....#.","#..o.o..#","#...o...#","#..o.o..#",".#.....#.","..#####.."] },
+  music:{ color:"#8b5cf6", sub:"#8b5cf6", map:[
+    "....####.","....#..#.","....#....","....#....",".###.....","#####....",".###....."] },
+  book:{ color:"#d96f3f", sub:"#fff3e0", map:[
+    ".#######.",".#..o..#.",".#..o..#.",".#..o..#.",".#..o..#.",".#######."] }
+};
+var TOPIC_ICONS = ["coffee","dumbbell","racket","music","book"];
+var MOOD_ICONS = ["heart","smile","scared","smile","heart"];
+
+function maybeChat(dt){
+  globalChatCooldown -= dt;
+  if (globalChatCooldown > 0) return;
+  for (var i=0;i<chars.length;i++) for (var j=i+1;j<chars.length;j++){
+    var a=chars[i], b=chars[j], key=a.id+"-"+b.id;
+    if ((pairCooldown[key]||0) > simTime) continue;
+    if (a.state==="walking" || b.state==="walking") continue;
+    if (simTime < a.chatUntil || simTime < b.chatUntil) continue;
+    var d = Math.hypot(a.x-b.x, a.y-b.y);
+    if (d < 86){
+      a.chatIcon = TOPIC_ICONS[Math.floor(Math.random()*TOPIC_ICONS.length)];
+      b.chatIcon = MOOD_ICONS[Math.floor(Math.random()*MOOD_ICONS.length)];
+      a.chatUntil = b.chatUntil = simTime + 2.8;
+      a.facing = b.x >= a.x ? 1 : -1;
+      b.facing = a.x >= b.x ? 1 : -1;
+      pairCooldown[key] = simTime + 16;
+      globalChatCooldown = 3.5;
+      return;
+    }
+  }
+}
+
+function update(dt){
+  simTime += dt;
+  chars.forEach(function(c){
+    if (c.state === "walking"){
+      var target = c.path[0];
+      if (!target){ setState(c, c.arriveState, c.arriveTimer); return; }
+      var dx = target.x - c.x, dy = target.y - c.y;
+      var dist = Math.hypot(dx, dy), move = c.speed * dt;
+      if (Math.abs(dx) > 2) c.facing = dx > 0 ? 1 : -1;
+      c.walkPhase += dt * 11;
+      if (dist <= move){ c.x = target.x; c.y = target.y; c.path.shift();
+        if (!c.path.length) setState(c, c.arriveState, c.arriveTimer);
+      } else { c.x += dx/dist*move; c.y += dy/dist*move; }
+    } else {
+      c.timer -= dt;
+      if (c.timer <= 0) advance(c);
+    }
+  });
+  maybeChat(dt);
+}
+
+/* ---------- drawing helpers ---------- */
+function R(x,y,w,h,color){ ctx.fillStyle=color; ctx.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h)); }
+function RR(x,y,w,h,r,color){
+  ctx.fillStyle=color; ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); ctx.fill();
+}
+function ellipse(x,y,rx,ry,color){
+  ctx.fillStyle=color; ctx.beginPath(); ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2); ctx.fill();
+}
+function text(str,x,y,size,color,align,weight){
+  ctx.fillStyle=color; ctx.font=(weight||700)+" "+size+"px 'PingFang TC','Microsoft JhengHei','Noto Sans TC',sans-serif";
+  ctx.textAlign=align||"center"; ctx.textBaseline="middle"; ctx.fillText(str,x,y);
+}
+function sign(label,x,y){
+  ctx.font="700 13px 'PingFang TC','Microsoft JhengHei',sans-serif";
+  var w = ctx.measureText(label).width + 22;
+  RR(x-w/2,y-12,w,24,7,"#1c2333");
+  text(label,x,y+1,13,"#ffffff");
+}
+function plant(x,y,s){
+  R(x-9*s,y-6*s,18*s,16*s,"#c96f4a"); R(x-11*s,y-10*s,22*s,6*s,"#a8552f");
+  ellipse(x,y-24*s,15*s,13*s,"#3d9b6e"); ellipse(x-11*s,y-16*s,10*s,9*s,"#2f8557");
+  ellipse(x+11*s,y-16*s,10*s,9*s,"#4cb07e");
+}
+function tiles(x,y,w,h,c1,c2,size){
+  for (var ty=y; ty<y+h; ty+=size) for (var tx=x; tx<x+w; tx+=size){
+    R(tx,ty,Math.min(size,x+w-tx),Math.min(size,y+h-ty),
+      (((tx-x)/size + (ty-y)/size) % 2 === 0) ? c1 : c2);
+  }
+}
+
+function drawScene(){
+  /* floors */
+  R(0,0,W,H,"#2b3350");
+  tiles(12,12,936,216,"#f3e3c8","#eed9ba",36);            /* workspace */
+  R(12,228,936,74,"#cfe0d4");                              /* corridor */
+  tiles(12,302,300,246,"#f7e9d7","#f2dfc6",36);            /* pantry */
+  tiles(312,302,336,246,"#e2ebf7","#d7e4f3",36);           /* meeting */
+  tiles(648,302,300,246,"#efe7f7","#e6dbf2",36);           /* rest */
+
+  /* corridor runner */
+  RR(56,246,848,38,19,"#a9cbb8");
+  for (var i=0;i<12;i++) R(84+i*70,246,10,38,"rgba(255,255,255,.35)");
+  plant(40,296,0.9); plant(920,296,0.9);
+
+  /* top wall windows + clock + poster */
+  [70,290,510,730].forEach(function(x){
+    RR(x,26,160,52,6,"#bfe3f2"); R(x,26,160,8,"#8fc7de");
+    ellipse(x+36,48,20,9,"#ffffff"); ellipse(x+112,58,26,10,"#ffffff");
+    R(x+78,26,5,52,"#8fc7de");
+  });
+  ellipse(480,44,17,17,"#ffffff"); ctx.strokeStyle="#1c2333"; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.arc(480,44,16,0,Math.PI*2); ctx.stroke();
+  ctx.strokeStyle="#1c2333"; ctx.lineWidth=2.5; ctx.beginPath();
+  ctx.moveTo(480,44); ctx.lineTo(480,34); ctx.moveTo(480,44); ctx.lineTo(488,48); ctx.stroke();
+
+  sign("工作區",480,102);
+
+  /* desks */
+  var deskColors = { mochi:"#e86a92", gpt:"#0e9f8a", claude:"#d96f3f", gemini:"#5b6ee1" };
+  Object.keys(DESK_X).forEach(function(id){
+    var cx = DESK_X[id];
+    /* chair */
+    RR(cx-27,196,54,34,9,deskColors[id]);
+    RR(cx-27,222,54,10,5,"rgba(0,0,0,.18)");
+    /* desk */
+    R(cx-80,168,10,34,"#8a6844"); R(cx+70,168,10,34,"#8a6844");
+    RR(cx-84,132,168,42,6,"#c99a63"); R(cx-84,132,168,9,"#dfb47e");
+    /* monitor */
+    R(cx-5,124,10,12,"#39415c");
+    RR(cx-38,84,76,46,5,"#1c2333"); R(cx-33,89,66,36,"#22304a");
+    var lines = ["#2dd4bf","#ffd84d","#ff9db4","#8fb4ff"];
+    for (var li=0; li<4; li++){
+      var lw = 26 + ((li*17 + cx) % 26);
+      var flick = (Math.floor(simTime*2)+li) % 5 === 0 ? 6 : 0;
+      R(cx-28,95+li*8,lw+flick,4,lines[li]);
+    }
+    /* keyboard + mug + notebook */
+    RR(cx-30,150,60,13,3,"#e8ecf4");
+    for (var k=0;k<6;k++) R(cx-25+k*9,154,6,5,"#b9c2d4");
+    R(cx+48,146,12,14,deskColors[id]); R(cx+60,150,5,6,deskColors[id]);
+    R(cx-68,146,26,18,"#ffffff"); R(cx-64,150,18,3,"#c3cbdb"); R(cx-64,156,13,3,"#c3cbdb");
+    /* name plate */
+    var nm = id==="mochi" ? "Meta麻糬" : id.toUpperCase();
+    ctx.font="800 12px 'PingFang TC','Microsoft JhengHei',sans-serif";
+    var nw = ctx.measureText(nm).width + 18;
+    RR(cx-nw/2,176,nw,20,6,"#ffffff");
+    ctx.strokeStyle=deskColors[id]; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.roundRect(cx-nw/2,176,nw,20,6); ctx.stroke();
+    text(nm,cx,187,12,"#1c2333");
+  });
+
+  /* partition walls with door gaps */
+  R(12,298,138,9,"#39415c"); R(192,298,268,9,"#39415c");
+  R(502,298,268,9,"#39415c"); R(832,298,116,9,"#39415c");
+  R(307,302,9,246,"#39415c"); R(643,302,9,246,"#39415c");
+  R(12,12,936,6,"#39415c"); R(12,542,936,6,"#39415c");
+  R(12,12,6,536,"#39415c"); R(942,12,6,536,"#39415c");
+
+  sign("茶水間",162,322); sign("會議室",480,322); sign("休息區",798,322);
+
+  /* pantry: counter, coffee machine, shelf, table */
+  RR(28,338,128,34,5,"#a87c50"); R(28,338,128,9,"#c99a63");
+  RR(52,306,44,34,4,"#39415c"); R(60,314,28,12,"#2dd4bf"); R(66,328,16,8,"#1c2333");
+  R(112,322,14,16,"#e84a6f"); R(132,322,14,16,"#5b6ee1");
+  R(206,344,86,8,"#a87c50");
+  [214,238,262].forEach(function(x,i){ R(x,326,15,18,["#ffd84d","#7fd1c0","#ff9db4"][i]); });
+  RR(228,382,64,52,6,"#dfe7f2"); R(228,398,64,4,"#b9c2d4"); R(284,388,4,14,"#8a94a8");
+  ellipse(173,462,52,30,"rgba(0,0,0,.10)");
+  ellipse(173,455,52,30,"#c99a63"); ellipse(173,450,52,30,"#dfb47e");
+  R(160,438,13,14,"#ffffff"); R(196,446,13,14,"#ffd9e2");
+  ellipse(108,468,17,12,"#0e9f8a"); ellipse(238,468,17,12,"#d96f3f");
+  plant(52,528,1.05);
+
+  /* meeting: whiteboard, table, chairs */
+  RR(392,336,176,58,5,"#ffffff");
+  ctx.strokeStyle="#39415c"; ctx.lineWidth=3;
+  ctx.beginPath(); ctx.roundRect(392,336,176,58,5); ctx.stroke();
+  ctx.strokeStyle="#5b6ee1"; ctx.lineWidth=3; ctx.beginPath();
+  ctx.moveTo(408,378); ctx.lineTo(440,356); ctx.lineTo(468,366); ctx.lineTo(502,346); ctx.stroke();
+  R(518,346,20,20,"#ffd84d"); R(542,352,20,20,"#ff9db4"); R(524,370,20,20,"#7fd1c0");
+  R(408,384,52,4,"#c3cbdb");
+  [404,480,556].forEach(function(x){ RR(x-24,420,48,26,8,"#8fb4d9"); });
+  RR(392,440,176,58,12,"#a87c50"); RR(392,440,176,16,8,"#c99a63");
+  RR(452,458,56,30,4,"#39415c"); R(458,463,44,20,"#bfe3f2");
+  R(416,462,24,16,"#ffffff"); R(524,466,13,14,"#e86a92");
+  [404,480,556].forEach(function(x){ RR(x-24,502,48,26,8,"#8fb4d9"); });
+  plant(612,528,1.0);
+
+  /* rest: sofa, rug, bookshelf, lamp */
+  ellipse(800,486,104,42,"#d9c8ef"); ellipse(800,486,78,30,"#e6dbf7");
+  RR(694,356,212,30,12,"#7c6bb0"); RR(694,380,212,34,12,"#8f7cc4");
+  RR(684,372,30,52,12,"#7c6bb0"); RR(886,372,30,52,12,"#7c6bb0");
+  R(756,360,5,50,"rgba(0,0,0,.15)"); R(838,360,5,50,"rgba(0,0,0,.15)");
+  RR(716,388,34,24,7,"#ffd84d"); RR(850,388,34,24,7,"#ff9db4");
+  RR(896,448,40,84,5,"#8a6844");
+  [456,482,508].forEach(function(y,row){
+    R(900,y+16,32,4,"#6e5233");
+    for (var bi=0; bi<4; bi++) R(902+bi*8,y,6,16,["#e84a6f","#0e9f8a","#ffd84d","#5b6ee1"][(bi+row)%4]);
+  });
+  R(668,430,5,72,"#39415c"); RR(652,404,38,30,8,"#ffd84d");
+  ellipse(671,446,30,12,"rgba(255,216,77,.35)");
+  plant(676,340,0.95);
+}
+
+function drawIcon(icon, cx, cy, px){
+  var def = ICONS[icon]; if (!def) return;
+  var rows = def.map, h = rows.length, w = rows[0].length;
+  var ox = cx - w*px/2, oy = cy - h*px/2;
+  for (var y=0;y<h;y++) for (var x=0;x<w;x++){
+    var ch = rows[y].charAt(x);
+    if (ch === "#") R(ox+x*px, oy+y*px, px, px, def.color);
+    else if (ch === "o") R(ox+x*px, oy+y*px, px, px, def.sub);
+  }
+}
+
+function bubbleFor(c){
+  if (simTime < c.chatUntil && c.chatIcon) return { kind:"chat", icon:c.chatIcon, bg:"#ffffff" };
+  if (c.state === "deciding") return { kind:"decide", label:"!", bg:"#ffd84d" };
+  if (c.state === "waiting") return { kind:"wait", label:"…", bg:"#ffffff" };
+  return null;
+}
+
+function drawBubble(c){
+  var b = bubbleFor(c); if (!b) return;
+  var pop = 1;
+  if (b.kind === "chat"){
+    var remain = c.chatUntil - simTime;
+    pop = Math.min(1, (2.8 - remain) * 5, remain * 5 + 0.2);
+  } else {
+    pop = 1 + Math.sin(simTime * 3 + c.x) * 0.04;
+  }
+  var bw = 38 * pop, bh = 30 * pop;
+  var bx = c.x - bw/2, by = c.y - 86 - bh + Math.sin(simTime*2.4 + c.y) * 2;
+  ctx.fillStyle = b.bg; ctx.strokeStyle = "#1c2333"; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 9); ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(c.x - 6, by + bh - 2); ctx.lineTo(c.x + 6, by + bh - 2); ctx.lineTo(c.x, by + bh + 9);
+  ctx.closePath(); ctx.fillStyle = b.bg; ctx.fill();
+  ctx.strokeStyle = "#1c2333"; ctx.beginPath();
+  ctx.moveTo(c.x - 6, by + bh - 1); ctx.lineTo(c.x, by + bh + 9); ctx.lineTo(c.x + 6, by + bh - 1); ctx.stroke();
+  if (b.kind === "chat") drawIcon(b.icon, c.x, by + bh/2, 2.1 * pop);
+  else text(b.label, c.x, by + bh/2 + 1, b.kind === "decide" ? 19 : 17, "#1c2333", "center", 900);
+}
+
+var LOOK = {
+  mochi:  { body:"#ffd9e2", bodyDark:"#f4a9bf", skin:"#fff1f4", hair:"#ffd9e2", outline:"#7a3b4f" },
+  gpt:    { body:"#0e9f8a", bodyDark:"#0a7a68", skin:"#ffe3c2", hair:"#243b3a", outline:"#1c2333" },
+  claude: { body:"#d96f3f", bodyDark:"#b85527", skin:"#ffd9b8", hair:"#5a3a26", outline:"#1c2333" },
+  gemini: { body:"#5b6ee1", bodyDark:"#4253bd", skin:"#ffe3c2", hair:"#7b5cd6", outline:"#1c2333" }
+};
+
+function drawChar(c){
+  var look = LOOK[c.id];
+  var walking = c.state === "walking";
+  var bob = walking ? Math.abs(Math.sin(c.walkPhase)) * 3 : Math.sin(simTime*2 + c.x*0.05) * 1.2;
+  var x = c.x, feet = c.y - bob;
+  var seated = c.state === "working";
+
+  ellipse(c.x, c.y + 4, 22, 7, "rgba(28,35,51,.20)");
+
+  if (highlightId === c.id && simTime < highlightUntil){
+    ctx.strokeStyle = "#e0a800"; ctx.lineWidth = 3; ctx.setLineDash([7,6]);
+    ctx.beginPath(); ctx.ellipse(c.x, c.y - 26, 34, 40, 0, 0, Math.PI*2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  var legSwing = walking ? Math.sin(c.walkPhase) * 7 : 0;
+  if (!seated){
+    R(x - 13 + legSwing, feet - 16, 10, 15, "#39415c");
+    R(x + 3 - legSwing, feet - 16, 10, 15, "#2c3449");
+    R(x - 15 + legSwing, feet - 3, 13, 5, "#1c2333");
+    R(x + 2 - legSwing, feet - 3, 13, 5, "#1c2333");
+  }
+
+  var bodyY = feet - (seated ? 44 : 46);
+  /* arms */
+  var armSwing = walking ? Math.sin(c.walkPhase) * 6 : 0;
+  if (seated){
+    var tap = Math.sin(simTime * 14 + c.x) > 0 ? 3 : 0;
+    R(x - 24, bodyY + 16 + tap, 9, 20, look.bodyDark);
+    R(x + 15, bodyY + 16 + (3 - tap), 9, 20, look.bodyDark);
+    R(x - 24, bodyY + 34 + tap, 9, 7, look.skin);
+    R(x + 15, bodyY + 34 + (3 - tap), 9, 7, look.skin);
+  } else {
+    R(x - 25, bodyY + 12 + armSwing, 9, 24, look.bodyDark);
+    R(x + 16, bodyY + 12 - armSwing, 9, 24, look.bodyDark);
+    R(x - 25, bodyY + 34 + armSwing, 9, 7, look.skin);
+    R(x + 16, bodyY + 34 - armSwing, 9, 7, look.skin);
+  }
+
+  /* body */
+  RR(x - 18, bodyY, 36, 34, 10, look.body);
+  ctx.strokeStyle = look.outline; ctx.lineWidth = c.id === "mochi" ? 3 : 2;
+  ctx.beginPath(); ctx.roundRect(x - 18, bodyY, 36, 34, 10); ctx.stroke();
+  if (c.id === "gpt"){ R(x - 6, bodyY, 12, 10, "#ffffff"); }
+  if (c.id === "gemini"){ drawIcon("heart", x, bodyY + 18, 1.1); }
+  if (c.id === "claude"){ R(x - 10, bodyY + 20, 20, 4, "rgba(255,255,255,.55)"); }
+
+  /* head */
+  var headY = bodyY - 30;
+  RR(x - 17, headY, 34, 32, 12, look.skin);
+  ctx.strokeStyle = look.outline; ctx.lineWidth = c.id === "mochi" ? 3 : 2;
+  ctx.beginPath(); ctx.roundRect(x - 17, headY, 34, 32, 12); ctx.stroke();
+
+  if (c.id === "mochi"){
+    /* pink-cream mochi: blush, sprout, soft cap */
+    RR(x - 17, headY, 34, 13, 10, "#ffc2d4");
+    R(x - 2, headY - 9, 4, 9, "#3d9b6e");
+    ellipse(x - 7, headY - 11, 8, 5, "#4cb07e"); ellipse(x + 7, headY - 11, 8, 5, "#3d9b6e");
+    ellipse(x - 11, headY + 21, 5, 3.5, "#ff9db4"); ellipse(x + 11, headY + 21, 5, 3.5, "#ff9db4");
+  } else if (c.id === "gpt"){
+    RR(x - 17, headY, 34, 12, 9, look.hair);
+    R(x - 2, headY - 10, 4, 10, "#39415c"); ellipse(x, headY - 13, 5, 5, "#2dd4bf");
+  } else if (c.id === "claude"){
+    RR(x - 17, headY, 34, 11, 9, look.hair);
+    R(x - 17, headY + 8, 6, 14, look.hair); R(x + 11, headY + 8, 6, 14, look.hair);
+    ctx.strokeStyle = "#1c2333"; ctx.lineWidth = 2;
+    ctx.strokeRect(x - 13, headY + 14, 11, 10); ctx.strokeRect(x + 2, headY + 14, 11, 10);
+    R(x - 2, headY + 17, 4, 2, "#1c2333");
+  } else if (c.id === "gemini"){
+    RR(x - 17, headY, 18, 13, 8, "#5b6ee1"); RR(x - 1, headY, 18, 13, 8, "#9b5de5");
+    R(x - 17, headY + 9, 6, 18, "#5b6ee1"); R(x + 11, headY + 9, 6, 18, "#9b5de5");
+    /* star pin */
+    R(x + 9, headY + 4, 4, 12, "#ffd84d"); R(x + 5, headY + 8, 12, 4, "#ffd84d");
+  }
+
+  /* face */
+  var lookX = c.facing * 2;
+  R(x - 9 + lookX, headY + 16, 4, 6, "#1c2333");
+  R(x + 5 + lookX, headY + 16, 4, 6, "#1c2333");
+  if (c.state === "waiting"){
+    R(x - 3, headY + 26, 7, 3, "#1c2333");
+  } else {
+    ctx.strokeStyle = "#1c2333"; ctx.lineWidth = 2; ctx.beginPath();
+    ctx.arc(x + lookX, headY + 23, 5, 0.15*Math.PI, 0.85*Math.PI); ctx.stroke();
+  }
+
+  /* name label + status dot */
+  ctx.font = "800 12px 'PingFang TC','Microsoft JhengHei',sans-serif";
+  var nw = ctx.measureText(c.name).width + 26;
+  RR(x - nw/2, c.y + 10, nw, 20, 10, "rgba(28,35,51,.88)");
+  var dotColor = c.state === "working" ? "#2dd4bf"
+               : c.state === "deciding" ? "#ffd84d"
+               : c.state === "waiting" ? "#a3adc2" : "#8fb4ff";
+  ellipse(x - nw/2 + 11, c.y + 20, 4.5, 4.5, dotColor);
+  text(c.name, x + 6, c.y + 21, 12, "#ffffff");
+
+  drawBubble(c);
+}
+
+function draw(){
+  ctx.clearRect(0, 0, W, H);
+  drawScene();
+  var sorted = chars.slice().sort(function(a,b){ return a.y - b.y; });
+  sorted.forEach(drawChar);
+}
+
+/* loop with visibility / offscreen pause */
+var lastTs = null, onScreen = true;
+function frame(ts){
+  requestAnimationFrame(frame);
+  if (lastTs === null) lastTs = ts;
+  var dt = Math.min(0.05, (ts - lastTs) / 1000);
+  lastTs = ts;
+  if (running && onScreen && !document.hidden){
+    update(dt);
+    draw();
+  }
+}
+requestAnimationFrame(frame);
+draw();
+
+if ("IntersectionObserver" in window){
+  new IntersectionObserver(function(entries){
+    onScreen = entries[0].isIntersecting;
+  }, { threshold: 0.05 }).observe(canvas);
+}
+
+/* controls */
+var pauseBtn = document.getElementById("pauseBtn");
+function syncPauseBtn(){
+  pauseBtn.textContent = running ? "暫停動畫" : "繼續動畫";
+  pauseBtn.setAttribute("aria-pressed", running ? "false" : "true");
+}
+pauseBtn.addEventListener("click", function(){
+  running = !running; syncPauseBtn(); draw();
+});
+syncPauseBtn();
+
+function resetDemo(){
+  initChars();
+  selectTask("t4", false);
+  document.querySelectorAll(".chip").forEach(function(c){
+    c.setAttribute("aria-pressed", c.getAttribute("data-filter") === "all" ? "true" : "false");
+  });
+  renderTasks("all");
+  if (!reducedMotion){ running = true; syncPauseBtn(); }
+  draw();
+}
+document.getElementById("resetBtn").addEventListener("click", resetDemo);
+document.getElementById("resetTop").addEventListener("click", function(){
+  resetDemo();
+  canvas.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block:"center" });
+});
+</script>
+</body>
+</html>
